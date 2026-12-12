@@ -42,10 +42,12 @@ import {
     models,
     mountWithCleanup,
     onRpc,
+    patchWithCleanup,
 } from "@web/../tests/web_test_helpers";
 import { SELECTORS } from "./domain_selector_helpers";
 
 import { DomainSelector } from "@web/core/domain_selector/domain_selector";
+import { TreeEditor } from "@web/core/tree_editor/tree_editor";
 
 function addProductIds() {
     Partner._fields.product_ids = fields.Many2many({
@@ -433,6 +435,31 @@ test("cache fields_get", async () => {
         domain: "['&', ['foo', '=', 'kikou'], ['bar', '=', 'true']]",
     });
     expect.verifySteps(["fields_get"]);
+});
+
+test("re-rendering with the same props does not reload the domain", async () => {
+    patchWithCleanup(DomainSelector.prototype, {
+        async onPropsUpdated() {
+            expect.step("DomainSelector");
+            return super.onPropsUpdated(...arguments);
+        },
+    });
+    patchWithCleanup(TreeEditor.prototype, {
+        async onPropsUpdated() {
+            expect.step("TreeEditor");
+            return super.onPropsUpdated(...arguments);
+        },
+    });
+    const parent = await makeDomainSelector({ domain: `[("foo", "=", "kikou")]` });
+    expect.verifySteps(["DomainSelector", "TreeEditor"]);
+
+    parent.render(true);
+    await animationFrame();
+    expect.verifySteps([]);
+
+    await parent.set(`[("foo", "=", "abc")]`);
+    expect.verifySteps(["DomainSelector", "TreeEditor"]);
+    expect(getCurrentValue()).toBe("abc");
 });
 
 test("selection field with operator change from 'set' to '='", async () => {
@@ -2802,4 +2829,30 @@ test("properties field: date & datetime", async () => {
     for (const value of values) {
         await checkEditor(value);
     }
+});
+
+test("number formatting", async () => {
+    defineParams({
+        lang_parameters: {
+            decimal_point: "$",
+            thousands_sep: "~",
+        },
+    });
+
+    Partner._fields.number = fields.Float();
+    let expr;
+    await makeDomainSelector({
+        update: (e) => {
+            expr = e;
+        },
+        domain: `[("number", "=", 1989.45)]`,
+    });
+    expect(".o_tree_editor_editor input").toHaveValue("1~989$45");
+    await contains(".o_tree_editor_editor input").edit("1~989$46");
+    expect(".o_tree_editor_editor input").toHaveValue("1~989$46");
+    expect(expr).toEqual('[("number", "=", 1989.46)]');
+
+    await contains(".o_tree_editor_editor input").edit("1989.47");
+    expect(".o_tree_editor_editor input").toHaveValue("1~989$47");
+    expect(expr).toEqual('[("number", "=", 1989.47)]');
 });

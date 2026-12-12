@@ -7,7 +7,8 @@ import logging
 import werkzeug
 
 from odoo import api, fields, Command, models, _
-from odoo.exceptions import RedirectWarning, UserError, ValidationError
+from odoo.exceptions import AccessError, RedirectWarning, UserError, ValidationError
+from odoo.fields import Domain
 from odoo.tools import clean_context, email_normalize, float_repr, float_round, format_date, is_html_empty, parse_version
 
 
@@ -44,12 +45,17 @@ class HrExpense(models.Model):
     _description = "Expense"
     _order = "date desc, id desc"
     _check_company_auto = True
+    _mail_post_access = 'read'
 
     @api.model
     def _default_employee_id(self):
         employee = self.env.user.employee_id
         if not employee and not self.env.user.has_group('hr_expense.group_hr_expense_team_approver'):
-            raise ValidationError(_('The current user has no related employee. Please, create one.'))
+            raise ValidationError(_(
+                "The current user has no related employee. "
+                "Please, create one in %(company)s, or switch to a company where they have one.",
+                company=self.env.company.name,
+            ))
         return employee
 
     name = fields.Char(
@@ -350,20 +356,20 @@ class HrExpense(models.Model):
 
             employee = expense.employee_id
             is_own_expense = employee.user_id == self.env.user
-            if is_own_expense and expense.state == 'draft':
-                # Anyone can edit their own draft expense
+            if (is_own_expense or not employee) and expense.state == 'draft':
+                # Anyone can edit their own draft expense, or a new one without employee yet
+                # (e.g. the user has no employee in the current company)
                 expense.is_editable = True
                 continue
 
             managers = (
                 expense.manager_id
-                | employee.expense_manager_id
-                | employee.sudo().department_id.manager_id.user_id.sudo(self.env.su)
+                | employee._get_expense_managers()
             )
             if is_all_approver:
                 managers |= self.env.user
             if expense.employee_id.id in expenses_employee_ids_under_user_ones:
-                    managers |= self.env.user
+                managers |= self.env.user
             if not is_own_expense and self.env.user in managers:
                 # If Approver-level or designated manager, can edit other people expense
                 expense.is_editable = True
@@ -488,8 +494,12 @@ class HrExpense(models.Model):
     @api.depends('employee_id', 'employee_id.department_id')
     def _compute_from_employee_id(self):
         for expense in self:
-            expense.department_id = expense.employee_id.department_id
-            expense.manager_id = expense._get_default_responsible_for_approval()
+            if expense.state not in {'draft', 'submitted'}:
+                expense.department_id = expense.department_id
+                expense.manager_id = expense.manager_id
+            else:
+                expense.department_id = expense.employee_id.department_id
+                expense.manager_id = expense._get_default_responsible_for_approval()
 
     @api.depends('quantity', 'price_unit', 'tax_ids')
     def _compute_total_amount_currency(self):
@@ -508,7 +518,7 @@ class HrExpense(models.Model):
                     "Uh-oh! You can’t edit this expense.\n\n"
                     "Reach out to the administrators, flash your best smile, and see if they'll grant you the magical access you seek."
                 ))
-            expense.price_unit = (expense.total_amount / expense.quantity) if expense.quantity != 0 else 0.
+            expense.price_unit = expense.total_amount / (expense.quantity or 1)
 
     @api.depends(
         'date',
@@ -654,7 +664,7 @@ class HrExpense(models.Model):
                     company=expense.company_id,
                 )[product_id.id]
             else:
-                expense.price_unit = expense.company_currency_id.round(expense.total_amount / expense.quantity) if expense.quantity else 0.
+                expense.price_unit = expense.company_currency_id.round(expense.total_amount / (expense.quantity or 1))
 
     @api.depends('selectable_payment_method_line_ids')
     def _compute_payment_method_line_id(self):
@@ -812,6 +822,9 @@ class HrExpense(models.Model):
         if any(field in vals for field in {'is_editable', 'can_approve', 'can_refuse'}):
             raise UserError(_("You cannot edit the security fields of an expense manually"))
 
+        if not self.env.su and 'account_move_id' in vals:
+            raise AccessError(_("You cannot edit the security fields of an expense manually"))
+
         if any(field in vals for field in {'tax_ids', 'analytic_distribution', 'account_id', 'manager_id'}):
             if any((not expense.is_editable and not self.env.su) for expense in self):
                 raise UserError(_(
@@ -822,7 +835,8 @@ class HrExpense(models.Model):
         res = super().write(vals)
 
         if vals.get('state') == 'approved' or vals.get('approval_state') == 'approved':
-            self._check_can_approve()
+            # filter out auto approved expenses
+            self.filtered(lambda expense: expense.manager_id - expense.employee_id.user_id or expense.employee_id.expense_manager_id)._check_can_approve()
         elif vals.get('state') == 'refused' or vals.get('approval_state') == 'refused':
             self._check_can_refuse()
 
@@ -835,6 +849,8 @@ class HrExpense(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         expenses = super().create(vals_list)
+        if not self.env.su and expenses.filtered('account_move_id'):
+            raise AccessError(_("You cannot edit the security fields of an expense manually"))
         expenses.update_activities_and_mails()
         return expenses
 
@@ -984,7 +1000,7 @@ class HrExpense(models.Model):
         match self.state:
             case 'draft':
                 return self.env.ref('hr_expense.mt_expense_reset')
-            case 'cancel':
+            case 'refused':
                 return self.env.ref('hr_expense.mt_expense_refused')
             case 'paid':
                 return self.env.ref('hr_expense.mt_expense_paid')
@@ -1065,8 +1081,8 @@ class HrExpense(models.Model):
                     'email_to': manager.employee_id.work_email or manager.email,
                     'subject': _("New expenses waiting for your approval"),
                 })
-            if new_mails:
-                self.env['mail.mail'].sudo().create(new_mails).send()
+        if new_mails:
+            self.env['mail.mail'].sudo().create(new_mails).send()
 
     @api.model
     def get_empty_list_help(self, help_message):
@@ -1130,12 +1146,14 @@ class HrExpense(models.Model):
                 raise UserError(_("You do not have the required permission to submit this expense."))
             if not expense.product_id:
                 raise UserError(_("You can not submit an expense without a category."))
+            if expense.state != 'draft':
+                raise UserError(self.env._("You can not submit an expense that's not in 'draft' state."))
             if not expense.manager_id:
                 expense.sudo().manager_id = expense._get_default_responsible_for_approval()
         expenses_autovalidated = self.filtered(lambda expense: expense._can_be_autovalidated())
         (self - expenses_autovalidated).approval_state = 'submitted'
         if expenses_autovalidated:  # Note, this will and should bypass the duplicate check. May be changed later
-            expenses_autovalidated._do_approve(check=False)
+            expenses_autovalidated.with_context(validate_analytic=True)._do_approve()
         self.sudo().update_activities_and_mails()
 
     def _can_be_autovalidated(self):
@@ -1146,24 +1164,18 @@ class HrExpense(models.Model):
     def action_approve(self):
         """ Approve an expense, pops a wizard if a duplicated expense is found to confirm they are all valid expenses """
         self._check_can_approve()
-        for expense in self:
-            expense._validate_distribution(
-                account=expense.account_id.id,
-                product=expense.product_id.id,
-                business_domain='expense',
-                company_id=expense.company_id.id,
-            )
-
         duplicates = self.duplicate_expense_ids.filtered(lambda exp: exp.state in {'submitted', 'approved', 'posted', 'paid', 'in_payment'})
         if duplicates:
             action = self.env["ir.actions.act_window"]._for_xml_id('hr_expense.hr_expense_approve_duplicate_action')
             action['context'] = {'default_expense_ids': duplicates.ids}
             return action
-        self._do_approve(False)
+        self._do_approve()
 
     def action_refuse(self):
         """ Refuse an expense with a reason """
         self._check_can_refuse()
+        if any(expense.state not in ['submitted', 'approved'] for expense in self):
+            raise UserError(self.env._("All expenses must be in Submitted or Approved state to perform this action."))
         return self.env["ir.actions.act_window"]._for_xml_id('hr_expense.hr_expense_refuse_wizard_action')
 
     def action_post(self):
@@ -1179,6 +1191,19 @@ class HrExpense(models.Model):
         employee_expenses = self - company_expenses
         if len(employee_expenses.company_id) > 1:
             raise UserError(_("You can't post simultaneously employee-paid expenses belonging to different companies"))
+
+        # For company-paid expenses using SEPA Credit Transfer, the vendor must be set
+        # because SEPA XML generation requires a creditor name (partner).
+        expenses_missing_vendor = company_expenses.filtered(
+            lambda exp: exp.payment_method_line_id.code == 'sepa_ct' and not exp.vendor_id
+        )
+        if expenses_missing_vendor:
+            expense_names = ', '.join(expenses_missing_vendor.mapped('name'))
+            raise UserError(_(
+                "The vendor is required for expenses using SEPA Credit Transfer as the payment method."
+                "\nPlease set a vendor on the following expenses: %s",
+                expense_names
+            ))
 
         if company_expenses:
             company_expenses._create_company_paid_moves()
@@ -1210,7 +1235,18 @@ class HrExpense(models.Model):
 
     def attach_document(self, **kwargs):
         """When an attachment is uploaded as a receipt, set it as the main attachment."""
-        self._message_set_main_attachment_id(self.env["ir.attachment"].browse(kwargs['attachment_ids'][-1:]), force=True)
+        if not self.has_access('write') and self.employee_id.user_id != self.env.user:
+            raise AccessError(self.env._("You don't have the access rights to modify this expense."))
+        attachment_ids = [attachment_id for attachment_id in kwargs.get('attachment_ids', []) if attachment_id]  # Filter out falsy values
+        if not attachment_ids:
+            # If uploading the document fails due to the checks in the create method of ir.attachment, the
+            # attachment_ids will contains [None], so we need to check here to raise the UserError.
+            raise UserError(self.env._("You can't add an attachment to an expense once it has been approved."))
+
+        attachment = self.env['ir.attachment'].browse(attachment_ids[-1:])
+        user_expenses = self.filtered(lambda expense: expense.employee_id.user_id == self.env.user)
+        user_expenses.sudo()._message_set_main_attachment_id(attachment, force=True)
+        (self - user_expenses)._message_set_main_attachment_id(attachment, force=True)
 
     @api.model
     def _get_untitled_expense_name(self, *args):
@@ -1261,7 +1297,7 @@ class HrExpense(models.Model):
 
     @api.model
     def get_expense_dashboard(self):
-        expense_state = {
+        expense_filters = {
             'draft': {
                 'description': _("To Submit"),
                 'amount': 0.0,
@@ -1272,27 +1308,33 @@ class HrExpense(models.Model):
                 'amount': 0.0,
                 'currency': self.env.company.currency_id.id,
             },
-            'approved': {
+            'to_pay': {
                 'description': _("Waiting Reimbursement"),
                 'amount': 0.0,
                 'currency': self.env.company.currency_id.id,
             }
         }
         if not self.env.user.employee_ids:
-            return expense_state
+            return expense_filters
         # Counting the expenses to display in the dashboard:
         # - To Submit: contains the expenses paid either by the employee or by the company, and that are draft or reported
         # - Waiting approval: contains expenses paid by the employee or paid by the company, and that have been submitted but still need to be approved/refused
-        # - To be reimbursed: contains ONLY expenses paid by the employee that are approved, the payment has not yet been made
-        fetched_expenses = self._read_group(
-            [
-                ('employee_id', 'in', self.env.user.employee_ids.ids),
-                '|', ('state', 'in', ('draft', 'submitted')),
-                     '&', ('payment_mode', '=', 'own_account'), ('state', '=', 'approved')
-            ], ['state'], ['total_amount:sum'])
+        # - Waiting Reimbursement: contains ONLY expenses paid by the employee that are approved or posted, the payment has not yet been made
+        base_domain = [
+            ('employee_id', 'child_of', self.env.user.employee_ids.ids),
+            '|', ('state', 'in', ('draft', 'submitted')),
+            '&', ('payment_mode', '=', 'own_account'), ('state', 'in', {'approved', 'posted'})
+        ]
+        if domain := self.env.context.get('domain'):
+            base_domain = Domain.AND([base_domain, domain])
+
+        fetched_expenses = self._read_group(base_domain, ['state'], ['total_amount:sum'])
         for state, total_amount_sum in fetched_expenses:
-            expense_state[state]['amount'] += total_amount_sum
-        return expense_state
+            if state in ('approved', 'posted'):
+                expense_filters['to_pay']['amount'] += total_amount_sum
+            else:
+                expense_filters[state]['amount'] += total_amount_sum
+        return expense_filters
 
     def action_approve_duplicates(self):
         root = self.env['ir.model.data']._xmlid_to_res_id("base.partner_root")
@@ -1391,9 +1433,8 @@ class HrExpense(models.Model):
 
             elif not is_hr_admin:
                 current_managers = (
-                        expense_employee.expense_manager_id
-                        | expense_employee.sudo().department_id.manager_id.user_id.sudo(self.env.su)
-                        | expense.manager_id
+                    expense_employee._get_expense_managers()
+                    | expense.manager_id
                 )
                 if expense_employee.id in expenses_employee_ids_under_user_ones:
                     current_managers |= self.env.user
@@ -1425,10 +1466,14 @@ class HrExpense(models.Model):
             raise UserError(_("Please specify if the expenses were paid by the company, or the employee."))
 
     def _do_approve(self, check=True):
-        if check:
-            self._check_can_approve()
         expenses_to_approve = self.filtered(lambda s: s.state in {'submitted', 'draft'})
         for expense in expenses_to_approve:
+            expense._validate_distribution(
+                account=expense.account_id.id,
+                product=expense.product_id.id,
+                business_domain='expense',
+                company_id=expense.company_id.id,
+            )
             expense.write({
                 'approval_state': 'approved',
                 'manager_id': self.env.user.id,
@@ -1521,7 +1566,7 @@ class HrExpense(models.Model):
             'res_model': 'hr.expense.post.wizard',
             'res_id': self.env['hr.expense.post.wizard'].create({}).id,
             'target': 'new',
-            'context': self.with_context(active_ids=self.ids).env.context,
+            'context': self.with_context(active_ids=self.ids, validate_analytic=True).env.context,
         }
 
     def _post_without_wizard(self):
@@ -1555,7 +1600,7 @@ class HrExpense(models.Model):
         Creation of the account moves for the company paid expenses.
         -> Create an account payment (we only "log" the already paid expense so it can be reconciled)
         """
-        self = self.with_context(clean_context(self.env.context))  # remove default_*
+        self = self.with_context(clean_context(self.env.context), project_id=False)  # noqa: PLW0642  # remove default_* and project_id
         company_account_expenses = self.filtered(lambda expense: expense.payment_mode == 'company_account')
         moves_sudo = self.env['account.move'].sudo()
 
@@ -1581,14 +1626,12 @@ class HrExpense(models.Model):
         return moves_sudo.sudo(self.env.su)
 
     def _prepare_receipts_vals(self):
-        attachments_data = []
-        for attachment in self.attachment_ids:
-            attachments_data.append(
-                Command.create(attachment.copy_data({'res_model': 'account.move', 'res_id': False, 'raw': attachment.raw})[0])
-            )
-
         return_vals = []
         for employee_sudo, expenses_sudo in self.sudo().grouped('employee_id').items():
+            attachments_data = [
+                Command.create(attachment.copy_data({'res_model': 'account.move', 'res_id': False, 'raw': attachment.raw})[0])
+                for attachment in expenses_sudo.attachment_ids
+            ]
             multiple_expenses_name = _("Expenses of %(employee)s", employee=employee_sudo.name)
             move_ref = expenses_sudo.name if len(expenses_sudo) == 1 else multiple_expenses_name
             return_vals.append({

@@ -6,7 +6,7 @@ from random import randint
 from odoo import api, fields, models, _
 from odoo.exceptions import UserError, ValidationError
 from odoo.fields import Command, Domain
-from odoo.tools import float_compare
+from odoo.tools import OrderedSet, float_compare
 from odoo.tools.misc import format_date, unique
 
 MAP_REPAIR_TO_PICKING_LOCATIONS = {
@@ -32,7 +32,7 @@ class RepairOrder(models.Model):
     # Common Fields
     name = fields.Char(
         'Repair Reference',
-        default='New', index='trigram',
+        default=lambda self: _('New'), index='trigram',
         copy=False, required=True,
         readonly=True)
     company_id = fields.Many2one(
@@ -383,14 +383,14 @@ class RepairOrder(models.Model):
             )
             if 'picking_type_id' not in vals:
                 vals['picking_type_id'] = picking_type.id
-            if not vals.get('name', False) or vals['name'] == 'New':
+            if not vals.get('name', False) or vals['name'] == _('New'):
                 vals['name'] = picking_type.sequence_id.next_by_id()
             if not vals.get('reference_ids'):
                 vals['reference_ids'] = [Command.link(self.env["stock.reference"].create({'name': vals['name']}).id)]
         return super().create(vals_list)
 
     def write(self, vals):
-        moves_to_reassign = self.env['stock.move']
+        repair_ids_to_reassign = OrderedSet()
         if vals.get('picking_type_id'):
             picking_type = self.env['stock.picking.type'].browse(vals.get('picking_type_id'))
             for repair in self:
@@ -398,7 +398,7 @@ class RepairOrder(models.Model):
                     continue
                 if picking_type != repair.picking_type_id:
                     repair.name = picking_type.sequence_id.next_by_id()
-                    moves_to_reassign |= repair.move_ids
+                    repair_ids_to_reassign.add(repair.id)
         res = super().write(vals)
         if 'product_id' in vals and self.tracking == 'serial':
             self.write({'product_qty': 1.0})
@@ -411,6 +411,7 @@ class RepairOrder(models.Model):
                 (repair.move_id + repair.move_ids).filtered(lambda m: m.state not in ('done', 'cancel')).write({'date': repair.schedule_date})
             if 'under_warranty' in vals:
                 repair._update_sale_order_line_price()
+        moves_to_reassign = self.browse(repair_ids_to_reassign).move_ids
         if moves_to_reassign:
             moves_to_reassign._do_unreserve()
             moves_to_reassign = moves_to_reassign.filtered(

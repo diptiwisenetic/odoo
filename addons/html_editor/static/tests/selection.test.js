@@ -15,6 +15,7 @@ import { MAIN_PLUGINS } from "../src/plugin_sets";
 import { setupEditor } from "./_helpers/editor";
 import { getContent, setSelection } from "./_helpers/selection";
 import { insertText, tripleClick } from "./_helpers/user_actions";
+import { unformat } from "./_helpers/format";
 import { withSequence } from "@html_editor/utils/resource";
 import { callbacksForCursorUpdate } from "@html_editor/utils/selection";
 import { SelectionPlugin } from "@html_editor/core/selection_plugin";
@@ -178,32 +179,36 @@ test("setEditableSelection should not crash if getSelection returns null", async
     expect(selection.endOffset).toBe(2);
 });
 
-test("getSelectionData should use the range of the document selection to set offsets (specifically for safari)", async () => {
-    const { editor } = await setupEditor("[]");
+test("getSelectionData should use the range of the document selection to set nodes and offsets (specifically for safari)", async () => {
+    const { editor, el } = await setupEditor("<p>[abc</p><p>]def</p>");
+    const [abc, def] = [el.firstChild.firstChild, el.lastChild.firstChild];
     let selection = editor.shared.selection.getEditableSelection();
     expect(selection.startOffset).toBe(0);
     expect(selection.endOffset).toBe(0);
 
-    // Simulate the broken behavior of Safari where getSelection returns a selection
-    // with offsets outside of the actual node length, and the range is correct.
-    patchWithCleanup(document, {
-        getSelection: () => ({
-            ...selection,
-            anchorOffset: 1,
-            focusOffset: 1,
-            rangeCount: 1,
-            getRangeAt: () => ({
-                commonAncestorContainer: selection.anchorNode,
-                startContainer: selection.anchorNode,
-                endContainer: selection.focusNode,
-                startOffset: 0,
-                endOffset: 0,
-            }),
-        }),
+    // Simulate the broken behavior of Safari where the selection has wrong offsets
+    // and, since Safari 27, a stale focusNode, while its range is correct.
+    patchWithCleanup(Selection.prototype, {
+        get focusNode() {
+            return el;
+        },
+        get anchorOffset() {
+            return 1;
+        },
+        get focusOffset() {
+            return 1;
+        },
     });
 
     selection = editor.shared.selection.getEditableSelection();
     expect(selection.anchorOffset).toBe(0);
+    expect(selection.anchorNode).toBe(abc); // startContainer
+    expect(selection.focusNode).toBe(def); // endContainer
+
+    setSelection({ anchorNode: def, anchorOffset: 0, focusNode: abc, focusOffset: 0 });
+    selection = editor.shared.selection.getEditableSelection();
+    expect(selection.anchorNode).toBe(def); // endContainer
+    expect(selection.focusNode).toBe(abc); // startContainer
 });
 
 test("active selection shouldn't change when document selection is inconsistent with its range", async () => {
@@ -283,6 +288,29 @@ test("press 'ctrl+a' in 'contenteditable' should only select his content", async
     await press(["ctrl", "a"]);
     expect(getContent(el)).toBe(
         `<p data-selection-placeholder=""><br></p><div contenteditable="false"><p contenteditable="true">[ab]</p><p contenteditable="true">cd</p></div><p data-selection-placeholder=""><br></p>`
+    );
+});
+
+test("press 'ctrl+a' with 'contenteditable=false' at start should anchors selection in editable", async () => {
+    const { el } = await setupEditor(
+        unformat(`
+                <div contenteditable="false">
+                    <div>abc</div>
+                    <div contenteditable="true">def</div>
+                </div>
+                <div class="o-paragraph">ghi[]</div>
+            `)
+    );
+    await press(["ctrl", "a"]);
+    expect(getContent(el)).toBe(
+        unformat(`
+                <p data-selection-placeholder="">[<br></p>
+                <div contenteditable="false">
+                    <div>abc</div>
+                    <div contenteditable="true">def</div>
+                </div>
+                <div class="o-paragraph">ghi]</div>
+            `)
     );
 });
 
@@ -1413,4 +1441,11 @@ describe("Focus changes", () => {
         await animationFrame();
         expect(getContent(el)).toBe("<p>ab[]cd</p>");
     });
+});
+
+test.tags("desktop");
+test("Triple click shouldn't escape contenteditable context", async () => {
+    const { el } = await setupEditor(`<p>a<span contenteditable="true">c</span>b</p>`);
+    await tripleClick(el.querySelector("span"));
+    expect(getContent(el)).toBe(`<p>a<span contenteditable="true">[c]</span>b</p>`);
 });

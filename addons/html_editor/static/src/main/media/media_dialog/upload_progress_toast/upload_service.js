@@ -2,7 +2,7 @@ import { rpc } from "@web/core/network/rpc";
 import { registry } from "@web/core/registry";
 import { UploadProgressToast } from "./upload_progress_toast";
 import { _t } from "@web/core/l10n/translation";
-import { checkFileSize } from "@web/core/utils/files";
+import { checkFileSize, getMaxUploadFileSize } from "@web/core/utils/files";
 import { humanNumber } from "@web/core/utils/numbers";
 import { getDataURLFromFile } from "@web/core/utils/urls";
 import { reactive } from "@odoo/owl";
@@ -119,13 +119,15 @@ export const uploadService = {
                     currentXHR?.abort?.();
                 });
 
+                // Files are sent in base64, which is 4/3 of their size.
+                const maxUploadSize = getMaxUploadFileSize() * 0.75;
                 for (const file of sortedFiles) {
                     if (signal.aborted) {
                         return;
                     }
 
                     let fileSize = file.size;
-                    if (!checkFileSize(fileSize, notification)) {
+                    if (!checkFileSize(fileSize, notification, maxUploadSize)) {
                         return null;
                     }
                     if (!fileSize) {
@@ -177,9 +179,14 @@ export const uploadService = {
                         }
                     };
                     const onLoad = () => (file.progress = 100);
+                    const onFileAbort = () => {
+                        deleteFile(file.id);
+                        file.aborted = true;
+                    };
 
                     currentXHR.upload.addEventListener("progress", onProgress);
                     currentXHR.upload.addEventListener("load", onLoad);
+                    currentXHR.addEventListener("abort", onFileAbort);
 
                     try {
                         addAttachmentRpc = rpc(
@@ -197,7 +204,7 @@ export const uploadService = {
                         );
 
                         const attachment = await addAttachmentRpc;
-                        if (signal.aborted) {
+                        if (signal.aborted || file.aborted) {
                             break;
                         }
 

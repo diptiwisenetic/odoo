@@ -2,15 +2,15 @@
 # This file contains the translation of the following modules:
 # * spreadsheet
 #
-# "Tiffany Chang (tic)" <tic@odoo.com>, 2025.
-# Weblate <noreply-mt-weblate@weblate.org>, 2025.
+# "Tiffany Chang (tic)" <tic@odoo.com>, 2025, 2026.
+# Weblate <noreply-mt-weblate@weblate.org>, 2025, 2026.
 # Saara Hakanen <sahak@odoo.com>, 2025, 2026.
 msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 18.0+e\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-03-13 18:38+0000\n"
-"PO-Revision-Date: 2026-03-25 08:43+0000\n"
+"POT-Creation-Date: 2026-11-20 17:37+0000\n"
+"PO-Revision-Date: 2026-11-25 15:11+0000\n"
 "Last-Translator: Saara Hakanen <sahak@odoo.com>\n"
 "Language-Team: Finnish <https://translate.odoo.com/projects/odoo-19/"
 "spreadsheet/fi/>\n"
@@ -19,7 +19,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: \n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
-"X-Generator: Weblate 5.16.2\n"
+"X-Generator: Weblate 2026.11.2\n"
 
 #. module: spreadsheet
 #. odoo-javascript
@@ -260,6 +260,12 @@ msgstr "%s vastaavuuksia kaikissa arkeissa"
 
 #. module: spreadsheet
 #. odoo-javascript
+#: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
+msgid "'${str}'"
+msgstr "'${str}'"
+
+#. module: spreadsheet
+#. odoo-javascript
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.xml:0
 msgid "(Blanks)"
 msgstr "(Tyhjät)"
@@ -351,6 +357,12 @@ msgstr "2 riviä"
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
 msgid "=PIVOT(${"
 msgstr "=PIVOT(${"
+
+#. module: spreadsheet
+#. odoo-javascript
+#: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.xml:0
+msgid "A"
+msgstr "A"
 
 #. module: spreadsheet
 #. odoo-javascript
@@ -739,6 +751,24 @@ msgstr "Lisää laskettu toimenpide"
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
 msgid "Add filters"
 msgstr "Lisää suodattimia"
+
+#. module: spreadsheet
+#. odoo-javascript
+#: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
+msgid "Add missing columns"
+msgstr "Lisää puuttuvat sarakkeet"
+
+#. module: spreadsheet
+#. odoo-javascript
+#: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
+msgid "Add missing columns and rows"
+msgstr "Lisää puuttuvat sarakkeet ja rivit"
+
+#. module: spreadsheet
+#. odoo-javascript
+#: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
+msgid "Add missing rows"
+msgstr "Lisää puuttuvat rivit"
 
 #. module: spreadsheet
 #. odoo-javascript
@@ -1145,27 +1175,6 @@ msgstr "Kuvansiirron aikana tapahtui odottamaton virhe"
 #. module: spreadsheet
 #. odoo-javascript
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
-msgid ""
-"An unexpected error occurred while pasting content.\n"
-"          Additional information can be found in the browser console."
-msgstr ""
-"Sisällön liittämisessä tapahtui odottamaton virhe.\n"
-"         Lisätietoja löytyy selaimen konsolista."
-
-#. module: spreadsheet
-#. odoo-javascript
-#: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
-msgid ""
-"An unexpected error occurred while pasting content.\n"
-"          This is probably due to a spreadsheet version mismatch."
-msgstr ""
-"Sisällön liittämisessä tapahtui odottamaton virhe.\n"
-"          Tämä johtuu luultavasti taulukkolaskentataulukon versiosta, joka "
-"ei vastaa toisiaan."
-
-#. module: spreadsheet
-#. odoo-javascript
-#: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
 msgid "An unexpected error occurred. Submit a support ticket at odoo.com/help."
 msgstr ""
 "Tapahtui odottamaton virhe. Lähetä tukipyyntö osoitteessa odoo.com/help."
@@ -1382,10 +1391,8 @@ msgstr ""
 #. module: spreadsheet
 #. odoo-javascript
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
-msgid "Array result was not expanded because it would overwrite data in %s."
-msgstr ""
-"Taulukon tulosta ei laajennettu, koska se olisi korvannut %s-osassa olevat "
-"tiedot."
+msgid "Array result was not expanded because it would overwrite data."
+msgstr "Taulukon tulosta ei laajennettu, koska se korvaisi tietoja."
 
 #. module: spreadsheet
 #. odoo-javascript
@@ -1873,6 +1880,15 @@ msgstr "Linkkiä ei voi avata, koska linkitetty arkki on piilotettu."
 #. module: spreadsheet
 #. odoo-javascript
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
+msgid ""
+"Cannot perform this action on merged cells. Unmerge the cells and try again."
+msgstr ""
+"Tätä toimintoa ei voi suorittaa yhdistetyille soluille. Erota solut ja yritä "
+"uudelleen."
+
+#. module: spreadsheet
+#. odoo-javascript
+#: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
 msgid "Cannot remove duplicates for an unknown reason"
 msgstr "Kaksoiskappaleita ei voi poistaa tuntemattomasta syystä"
 
@@ -2099,7 +2115,7 @@ msgstr "Cividis"
 #: code:addons/spreadsheet/static/src/global_filters/components/filter_value/filter_value.xml:0
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.xml:0
 msgid "Clear"
-msgstr "Pyyhi"
+msgstr "Tyhjennä"
 
 #. module: spreadsheet
 #. odoo-javascript
@@ -2698,7 +2714,7 @@ msgstr "Luo uuden sarjan olemassa olevan alueen valituista riveistä."
 #. odoo-javascript
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.xml:0
 msgid "Criteria"
-msgstr "Kriteeri"
+msgstr "Kriteerit"
 
 #. module: spreadsheet
 #. odoo-javascript
@@ -2880,7 +2896,7 @@ msgstr "Tietopalkki"
 #. odoo-javascript
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
 msgid "Data cleanup"
-msgstr "Tietojen puhdistaminen"
+msgstr "Tietojen siivous"
 
 #. module: spreadsheet
 #. odoo-javascript
@@ -3961,13 +3977,13 @@ msgstr "Suodata arvojen mukaan"
 #. odoo-javascript
 #: code:addons/spreadsheet/static/src/public_readonly_app/public_readonly.xml:0
 msgid "Filters"
-msgstr "Suotimet"
+msgstr "Suodattimet"
 
 #. module: spreadsheet
 #. odoo-javascript
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
 msgid "Financial"
-msgstr "Taloushallinto"
+msgstr "Taloudellinen"
 
 #. module: spreadsheet
 #. odoo-javascript
@@ -4257,24 +4273,6 @@ msgstr "Funktio [[FUNCTION_NAME]] aiheutti nollalla jakamisen virheen."
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
 msgid "Function [[FUNCTION_NAME]] didn't find any result."
 msgstr "Funktio [[FUNCTION_NAME]] ei löytänyt tulosta."
-
-#. module: spreadsheet
-#. odoo-javascript
-#: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
-msgid ""
-"Function [[FUNCTION_NAME]] expects criteria_range and criterion to be in "
-"pairs."
-msgstr ""
-"Funktio [[FUNCTION_NAME]] odottaa, että criteria_range ja criterion ovat "
-"pareittain."
-
-#. module: spreadsheet
-#. odoo-javascript
-#: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
-msgid ""
-"Function [[FUNCTION_NAME]] expects criteria_range to have the same dimension"
-msgstr ""
-"Funktio [[FUNCTION_NAME]] odottaa, että kriteerialueella on sama ulottuvuus"
 
 #. module: spreadsheet
 #. odoo-javascript
@@ -4897,12 +4895,10 @@ msgstr "Arvioinnissa [[FUNCTION_NAME]] ei löydy '%s':ta '%s':n sisältä."
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
 msgid ""
 "In [[FUNCTION_NAME]], the number of columns of the first matrix (%s) must be "
-"equal to the \n"
-"          number of rows of the second matrix (%s)."
+"equal to the           number of rows of the second matrix (%s)."
 msgstr ""
-"Funktiossa [[FUNCTION_NAME]] ensimmäisen matriisin sarakkeiden määrän (%s) "
-"on oltava sama kuin \n"
-"          toisen matriisin sarakkeiden määrä (%s)."
+"[[FUNCTION_NAME]] ensimmäisen matriisin (%s) sarakkeiden lukumäärän on "
+"oltava yhtä suuri kuin           toisen matriisin (%s) rivien lukumäärä."
 
 #. module: spreadsheet
 #. odoo-javascript
@@ -5422,7 +5418,7 @@ msgstr "Avainarvo"
 #. odoo-javascript
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.xml:0
 msgid "Labels"
-msgstr "Kenttien otsikot"
+msgstr "Etiketit"
 
 #. module: spreadsheet
 #. odoo-javascript
@@ -6193,6 +6189,12 @@ msgstr "Seuraava kupongin päivämäärä tilityspäivän jälkeen."
 
 #. module: spreadsheet
 #. odoo-javascript
+#: code:addons/spreadsheet/static/src/hooks.js:0
+msgid "No"
+msgstr "Ei"
+
+#. module: spreadsheet
+#. odoo-javascript
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.xml:0
 msgid "No Color"
 msgstr "Ei väriä"
@@ -6460,6 +6462,12 @@ msgstr "Numeerinen keskiarvo tietokokonaisuudessa."
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
 msgid "OFFSET evaluates to an out of bounds range."
 msgstr "OFFSET laskee rajojen ulkopuolisen alueen."
+
+#. module: spreadsheet
+#. odoo-javascript
+#: code:addons/spreadsheet/static/src/helpers/geo_json_service.js:0
+msgid "Oceania"
+msgstr "Oseania"
 
 #. module: spreadsheet
 #. odoo-javascript
@@ -7199,7 +7207,7 @@ msgstr "Poistaa välilyöntimerkit."
 #. odoo-javascript
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
 msgid "Rename"
-msgstr "Uudelleennimeä"
+msgstr "Nimeä uudelleen"
 
 #. module: spreadsheet
 #. odoo-javascript
@@ -7294,6 +7302,12 @@ msgstr "Palauta kohteet, jotka esiintyvät tasan yhden kerran"
 #: code:addons/spreadsheet/static/src/pivot/pivot_functions.js:0
 msgid "Return the current value of a spreadsheet filter."
 msgstr "Palauttaa laskentataulukkosuodattimen nykyisen arvon."
+
+#. module: spreadsheet
+#. odoo-javascript
+#: code:addons/spreadsheet/static/src/pivot/pivot_functions.js:0
+msgid "Return the label of the current value of a spreadsheet filter."
+msgstr "Palauta taulukon suodattimen nykyisen arvon nimike."
 
 #. module: spreadsheet
 #. odoo-javascript
@@ -8160,7 +8174,7 @@ msgstr "Jakaminen korvaa olemassa olevan sisällön"
 #. module: spreadsheet
 #: model:ir.model.fields,field_description:spreadsheet.field_spreadsheet_mixin__spreadsheet_data
 msgid "Spreadsheet Data"
-msgstr "Taulukkolaskentataulukon data"
+msgstr "Taulukkolaskennan data"
 
 #. module: spreadsheet
 #: model:ir.model.fields,field_description:spreadsheet.field_spreadsheet_mixin__spreadsheet_file_name
@@ -8175,7 +8189,7 @@ msgstr "Taulukkolaskentatiedosto"
 #. module: spreadsheet
 #: model:ir.model,name:spreadsheet.model_spreadsheet_mixin
 msgid "Spreadsheet mixin"
-msgstr "Taulukkolaskenta yhdistelmä"
+msgstr "Taulukkolaskennan mixin"
 
 #. module: spreadsheet
 #. odoo-javascript
@@ -8437,7 +8451,7 @@ msgstr ""
 #. odoo-javascript
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
 msgid "Table"
-msgstr "Pöytä"
+msgstr "Taulukko"
 
 #. module: spreadsheet
 #. odoo-javascript
@@ -12445,11 +12459,11 @@ msgstr "Tämä toiminto ei ole sallittua, kun kyseessä on useita valintoja."
 #. odoo-javascript
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
 msgid ""
-"This operation is not possible due to a merge. Please remove the merges "
-"first than try again."
+"This operation would cause tables to overlap. Move or remove the conflicting "
+"table and try again."
 msgstr ""
-"Tämä toiminto ei ole mahdollinen yhdistämisen vuoksi. Poista yhdistäminen "
-"ensin ja yritä sitten uudelleen."
+"Tämä toimenpide aiheuttaisi taulukoiden päällekkäisyyden. Siirrä tai poista "
+"ristiriidassa oleva taulukko ja yritä uudelleen."
 
 #. module: spreadsheet
 #. odoo-javascript
@@ -13362,14 +13376,12 @@ msgstr "Jaetaanko teksti jokaisen rajausmerkin ympärille vai ei."
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
 msgid ""
 "Whether or not to remove empty text messages from the split results. The "
-"default behavior is to treat \n"
-"        consecutive delimiters as one (if TRUE). If FALSE, empty cells "
-"values are added between consecutive delimiters."
+"default behavior is to treat         consecutive delimiters as one (if "
+"TRUE). If FALSE, empty cells values are added between consecutive delimiters."
 msgstr ""
-"Poistetaanko tyhjät tekstiviestit jakotuloksista vai ei. "
-"Oletuskäyttäytyminen on käsitellä\n"
-"        peräkkäisiä erottimia yhtenä (jos TRUE). Jos FALSE, tyhjien solujen "
-"arvot lisätään peräkkäisten erottimien väliin."
+"Poistetaanko tyhjät tekstiviestit jaon tuloksista vai ei. Oletuksena        "
+"peräkkäisiä erottimia käsitellään yhtenä (jos TRUE). Jos FALSE, tyhjien "
+"solujen arvot lisätään peräkkäisten erottimien väliin."
 
 #. module: spreadsheet
 #. odoo-javascript
@@ -13594,6 +13606,12 @@ msgstr "Vuotta"
 
 #. module: spreadsheet
 #. odoo-javascript
+#: code:addons/spreadsheet/static/src/hooks.js:0
+msgid "Yes"
+msgstr "Kyllä"
+
+#. module: spreadsheet
+#. odoo-javascript
 #: code:addons/spreadsheet/static/src/global_filters/helpers.js:0
 msgid "Yesterday"
 msgstr "Eilen"
@@ -13609,6 +13627,16 @@ msgstr "Et voi yhdistää soluja olemassa olevan suodattimen sisällä."
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
 msgid "You cannot create overlapping tables."
 msgstr "Et voi luoda päällekkäisiä taulukoita."
+
+#. module: spreadsheet
+#. odoo-javascript
+#: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
+msgid ""
+"You copied content from a different version of the application. Only text "
+"and image content will be pasted."
+msgstr ""
+"Kopioit sisältöä sovelluksen eri versiosta. Vain teksti- ja kuvasisältö "
+"liitetään."
 
 #. module: spreadsheet
 #. odoo-javascript
@@ -14006,6 +14034,12 @@ msgstr "huomenna"
 
 #. module: spreadsheet
 #. odoo-javascript
+#: code:addons/spreadsheet/static/src/public_readonly_app/public_readonly.xml:0
+msgid "x"
+msgstr "x"
+
+#. module: spreadsheet
+#. odoo-javascript
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
 msgid "yesterday"
 msgstr "eilen"
@@ -14015,6 +14049,62 @@ msgstr "eilen"
 #: code:addons/spreadsheet/static/src/o_spreadsheet/o_spreadsheet.js:0
 msgid "zero"
 msgstr "nolla"
+
+#~ msgid ""
+#~ "This operation is not possible due to a merge. Please remove the merges "
+#~ "first than try again."
+#~ msgstr ""
+#~ "Tämä toiminto ei ole mahdollinen yhdistämisen vuoksi. Poista yhdistäminen "
+#~ "ensin ja yritä sitten uudelleen."
+
+#~ msgid ""
+#~ "An unexpected error occurred while pasting content.\n"
+#~ "          Additional information can be found in the browser console."
+#~ msgstr ""
+#~ "Sisällön liittämisessä tapahtui odottamaton virhe.\n"
+#~ "         Lisätietoja löytyy selaimen konsolista."
+
+#~ msgid ""
+#~ "An unexpected error occurred while pasting content.\n"
+#~ "          This is probably due to a spreadsheet version mismatch."
+#~ msgstr ""
+#~ "Sisällön liittämisessä tapahtui odottamaton virhe.\n"
+#~ "          Tämä johtuu luultavasti taulukkolaskentataulukon versiosta, "
+#~ "joka ei vastaa toisiaan."
+
+#~ msgid ""
+#~ "Function [[FUNCTION_NAME]] expects criteria_range and criterion to be in "
+#~ "pairs."
+#~ msgstr ""
+#~ "Funktio [[FUNCTION_NAME]] odottaa, että criteria_range ja criterion ovat "
+#~ "pareittain."
+
+#~ msgid ""
+#~ "Function [[FUNCTION_NAME]] expects criteria_range to have the same "
+#~ "dimension"
+#~ msgstr ""
+#~ "Funktio [[FUNCTION_NAME]] odottaa, että kriteerialueella on sama "
+#~ "ulottuvuus"
+
+#~ msgid ""
+#~ "In [[FUNCTION_NAME]], the number of columns of the first matrix (%s) must "
+#~ "be equal to the \n"
+#~ "          number of rows of the second matrix (%s)."
+#~ msgstr ""
+#~ "Funktiossa [[FUNCTION_NAME]] ensimmäisen matriisin sarakkeiden määrän "
+#~ "(%s) on oltava sama kuin \n"
+#~ "          toisen matriisin sarakkeiden määrä (%s)."
+
+#~ msgid ""
+#~ "Whether or not to remove empty text messages from the split results. The "
+#~ "default behavior is to treat \n"
+#~ "        consecutive delimiters as one (if TRUE). If FALSE, empty cells "
+#~ "values are added between consecutive delimiters."
+#~ msgstr ""
+#~ "Poistetaanko tyhjät tekstiviestit jakotuloksista vai ei. "
+#~ "Oletuskäyttäytyminen on käsitellä\n"
+#~ "        peräkkäisiä erottimia yhtenä (jos TRUE). Jos FALSE, tyhjien "
+#~ "solujen arvot lisätään peräkkäisten erottimien väliin."
 
 #~ msgid ""
 #~ "Function [[FUNCTION_NAME]] expects number values for %s, but got a %s."

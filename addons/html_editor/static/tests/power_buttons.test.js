@@ -1,14 +1,15 @@
 import { Plugin } from "@html_editor/plugin";
 import { MAIN_PLUGINS } from "@html_editor/plugin_sets";
+import { PowerButtonsPlugin } from "@html_editor/main/power_buttons_plugin";
 import { closestElement } from "@html_editor/utils/dom_traversal";
 import { describe, expect, queryAllTexts, test } from "@odoo/hoot";
 import { click, pointerDown, press, tick, waitFor } from "@odoo/hoot-dom";
-import { animationFrame } from "@odoo/hoot-mock";
-import { onRpc } from "@web/../tests/web_test_helpers";
+import { animationFrame, advanceTime } from "@odoo/hoot-mock";
+import { onRpc, patchWithCleanup } from "@web/../tests/web_test_helpers";
 import { PowerboxPlugin } from "../src/main/powerbox/powerbox_plugin";
 import { setupEditor } from "./_helpers/editor";
 import { getContent, setSelection } from "./_helpers/selection";
-import { insertText, redo, simulateArrowKeyPress, splitBlock, undo } from "./_helpers/user_actions";
+import { insertText, redo, splitBlock, undo } from "./_helpers/user_actions";
 import { expectElementCount } from "./_helpers/ui_expectations";
 
 describe.tags("desktop");
@@ -22,22 +23,22 @@ describe("visibility", () => {
     });
 
     test("should show power buttons on P tag containing strong (bold)", async () => {
-        await setupEditor(`<p><strong data-oe-zws-empty-inline="">[]\u200B</strong></p>`);
+        await setupEditor(`<p><strong data-oe-zws-empty-inline="">[]</strong></p>`);
         expect(".o_we_power_buttons").toBeVisible();
     });
 
     test("should show power buttons on P tag containing em (italic)", async () => {
-        await setupEditor(`<p><em data-oe-zws-empty-inline="">[]\u200B</em></p>`);
+        await setupEditor(`<p><em data-oe-zws-empty-inline="">[]</em></p>`);
         expect(".o_we_power_buttons").toBeVisible();
     });
 
     test("should show power buttons on P tag containing u (underline)", async () => {
-        await setupEditor(`<p><u data-oe-zws-empty-inline="">[]\u200B</u></p>`);
+        await setupEditor(`<p><u data-oe-zws-empty-inline="">[]</u></p>`);
         expect(".o_we_power_buttons").toBeVisible();
     });
 
     test("should show power buttons on P tag containing s (strikethrough)", async () => {
-        await setupEditor(`<p><s data-oe-zws-empty-inline="">[]\u200B</s></p>`);
+        await setupEditor(`<p><s data-oe-zws-empty-inline="">[]</s></p>`);
         expect(".o_we_power_buttons").toBeVisible();
     });
 
@@ -117,25 +118,45 @@ describe("visibility", () => {
         );
     });
     test("should debounce powerButtons on selection change", async () => {
-        const { el, editor } = await setupEditor(
-            "<p>[]<br></p><p><br></p><p><br></p><p><br></p><p><br></p>",
-            {
-                config: { debouncePowerbuttons: true },
-            }
-        );
+        patchWithCleanup(PowerButtonsPlugin.prototype, {
+            triggerDebouncedUpdatePowerButtons(...args) {
+                expect.step("triggerDebouncedUpdatePowerButtons");
+                return super.triggerDebouncedUpdatePowerButtons(...args);
+            },
+            updatePowerButtons(...args) {
+                expect.step("updatePowerButtons");
+                return super.updatePowerButtons(...args);
+            },
+        });
+        const { el, editor } = await setupEditor("<p>[]<br></p>", {
+            config: { debouncePowerbuttons: true },
+        });
         expect(getContent(el)).toBe(
-            `<p o-we-hint-text='Type "/" for commands' class="o-we-hint">[]<br></p><p><br></p><p><br></p><p><br></p><p><br></p>`
+            `<p o-we-hint-text='Type "/" for commands' class="o-we-hint">[]<br></p>`
         );
-        await simulateArrowKeyPress(editor, "ArrowDown");
-        expect(".o_we_power_buttons").not.toBeVisible();
-        await simulateArrowKeyPress(editor, "ArrowDown");
-        expect(".o_we_power_buttons").not.toBeVisible();
-        await simulateArrowKeyPress(editor, "ArrowDown");
-        expect(".o_we_power_buttons").not.toBeVisible();
-        await simulateArrowKeyPress(editor, "ArrowDown");
-        await animationFrame();
-        await new Promise((resolve) => setTimeout(resolve, 30));
-        expect(".o_we_power_buttons").toBeVisible();
+        await expectElementCount(".o_we_power_buttons:not(.invisible)", 1);
+
+        // setupEditor triggers updatePowerButtons via
+        // layout_geometry_change_handlers, followed by a debounced update via
+        // selectionchange_handlers.
+        expect.verifySteps([
+            "updatePowerButtons",
+            "triggerDebouncedUpdatePowerButtons",
+            "updatePowerButtons",
+        ]);
+
+        // Dispatch selectionchange synchronously so the debounce timer starts
+        // at a deterministic time.
+        editor.document.dispatchEvent(new Event("selectionchange"));
+
+        // Verify that selectionchange synchronously triggers the debounced
+        // wrapper, but not updatePowerButtons yet.
+        expect.verifySteps(["triggerDebouncedUpdatePowerButtons"]);
+
+        // Advance past the 30ms debounce threshold so the debounced
+        // updatePowerButtons callback executes.
+        await advanceTime(31);
+        expect.verifySteps(["updatePowerButtons"]);
     });
 });
 

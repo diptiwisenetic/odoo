@@ -261,7 +261,7 @@ class StockWarehouseOrderpoint(models.Model):
     def _get_default_supplier(self):
         self.ensure_one()
         if self.show_supplier and self.product_id:
-            return self._get_default_rule()._get_matching_supplier(
+            return self.env['stock.rule']._get_matching_supplier(
                 self.product_id, self.qty_to_order, self.product_uom, self.company_id, {}
             )
         else:
@@ -297,7 +297,13 @@ class StockWarehouseOrderpoint(models.Model):
         return super()._get_replenishment_order_notification()
 
     def _prepare_procurement_values(self, date=False):
-        values = super()._prepare_procurement_values(date=date)
+        values = super(
+            StockWarehouseOrderpoint,
+            self.with_context(
+                orderpoint_qty_to_order=self.qty_to_order,
+                orderpoint_supplier_id=self.supplier_id.id,
+            ),
+        )._prepare_procurement_values(date=date)
         values['supplierinfo_id'] = self.supplier_id
         return values
 

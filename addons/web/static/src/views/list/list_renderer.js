@@ -741,18 +741,22 @@ export class ListRenderer extends Component {
                             multiCurrency = true;
                             currencyId = user.activeCompany.currency_id;
                             for (const i in values) {
-                                let currency = values[i][currencyField].id;
+                                const currencyValue = values[i][currencyField];
+                                if (!currencyValue) {
+                                    continue;
+                                }
+                                let currency = currencyValue.id;
                                 if (
                                     this.props.list.isGrouped &&
                                     !this.props.list.selection.length
                                 ) {
                                     currency =
-                                        values[i][currencyField].length > 1
-                                            ? currencyId
-                                            : values[i][currencyField][0];
+                                        currencyValue.length > 1 ? currencyId : currencyValue[0];
                                 }
                                 if (currency !== currencyId) {
-                                    fieldValues[i] *= this.state.currencyRates[currency];
+                                    fieldValues[i] *= currency
+                                        ? this.state.currencyRates[currency]
+                                        : 1;
                                 }
                             }
                         }
@@ -793,7 +797,7 @@ export class ListRenderer extends Component {
         }
         if (this.props.list.isGrouped && !this.props.list.selection.length) {
             return values.reduce((set, value) => {
-                value[currencyField].forEach((c) => {
+                value[currencyField]?.forEach((c) => {
                     set.add(c);
                 });
                 return set;
@@ -1152,10 +1156,12 @@ export class ListRenderer extends Component {
 
     getGroupPagerProps(group) {
         const list = group.list;
+        // For a single leveled group with a countLimit, we already have the full count.
+        const total = list.isGrouped ? list.count : group.count;
         return {
             offset: list.offset,
             limit: list.limit,
-            total: list.count,
+            total,
             onUpdate: async ({ offset, limit }) => {
                 await list.load({ limit, offset });
                 this.render(true);
@@ -1418,6 +1424,9 @@ export class ListRenderer extends Component {
         }
 
         const closestCell = ev.target.closest("td, th");
+        if (closestCell.querySelector(".o_select_menu [aria-expanded=true]")) {
+            return;
+        }
 
         if (this.toggleFocusInsideCell(hotkey, closestCell)) {
             return;
@@ -1625,14 +1634,16 @@ export class ListRenderer extends Component {
     applyCellKeydownEditModeGroup(hotkey, _cell, group, record) {
         const { editable } = this.props;
         const groupIndex = group.list.records.indexOf(record);
+        const isFirstOfGroup = groupIndex === 0;
         const isLastOfGroup = groupIndex === group.list.records.length - 1;
         const isDirty = record.dirty || this.lastIsDirty;
         const isEnterBehavior = hotkey === "enter" && (isDirty || !record.canBeAbandoned);
         const isTabBehavior = hotkey === "tab" && isDirty;
+        const isBoundaryOfGroup = editable === "top" ? isFirstOfGroup && record.isNew : isLastOfGroup;
         if (
-            isLastOfGroup &&
+            isBoundaryOfGroup &&
             this.canCreate &&
-            editable === "bottom" &&
+            editable &&
             (isEnterBehavior || isTabBehavior)
         ) {
             this.add({ group });

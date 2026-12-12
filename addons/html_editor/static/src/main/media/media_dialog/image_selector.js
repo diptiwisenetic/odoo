@@ -87,6 +87,7 @@ export class ImageSelector extends FileSelector {
         this.fileMimetypes = IMAGE_MIMETYPES.join(",");
         this.isImageField =
             !!this.props.media?.closest("[data-oe-type=image]") || !!this.props.addFieldImage;
+        this.isProcessingClick = false;
     }
 
     get canLoadMore() {
@@ -185,8 +186,8 @@ export class ImageSelector extends FileSelector {
         await uploadPromise;
     }
 
-    async validateUrl(...args) {
-        const { isValidUrl, path } = super.validateUrl(...args);
+    async validateUrl(url) {
+        let { isValidUrl, path } = super.validateUrl(url);
         const isValidFileFormat =
             isValidUrl &&
             (await new Promise((resolve) => {
@@ -195,6 +196,9 @@ export class ImageSelector extends FileSelector {
                 img.onload = () => resolve(true);
                 img.onerror = () => resolve(false);
             }));
+        if (isValidFileFormat && path.endsWith(".webp") && this.props.validateUrl) {
+            isValidUrl = await this.props.validateUrl(url);
+        }
         return { isValidFileFormat, isValidUrl };
     }
 
@@ -344,6 +348,10 @@ export class ImageSelector extends FileSelector {
     }
 
     async onClickAttachment(attachment) {
+        if (this.isProcessingClick) {
+            return;
+        }
+        this.isProcessingClick = true;
         if (attachment.unselectable) {
             this.notificationService.add(
                 _t(
@@ -360,6 +368,11 @@ export class ImageSelector extends FileSelector {
         if (!this.props.multiSelect) {
             await this.props.save();
         }
+        // The use of requestAnimationFrame is not ideal but we do it as a
+        // temporary fix as the media dialog will be refactored
+        requestAnimationFrame(() => {
+            this.isProcessingClick = false;
+        });
     }
 
     async onClickMedia(media) {

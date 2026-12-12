@@ -93,6 +93,58 @@ class TestCreatePicking(ProductVariantsCommon):
         self.assertRecordValues(backorder.move_line_ids, [
             {'product_id': self.product_id_2.id, 'quantity': 4, 'picking_type_id': receipt_type_id}])
 
+    def test_extra_product_in_receipt_with_po_moves_in_backorder(self):
+        """
+        Add a product which is not in the PO to the receipt and receive only that one, the PO
+        product going to the backorder: the extra product should still be added to the PO.
+        """
+        po = self.env['purchase.order'].create({
+            'partner_id': self.partner_id.id,
+            'order_line': [Command.create({
+                'product_id': self.product_id_1.id,
+                'product_qty': 1.0,
+            })],
+        })
+        po.button_confirm()
+        receipt = po.picking_ids
+        receipt.move_ids.quantity = 0
+        with Form(receipt) as receipt_form:
+            with receipt_form.move_ids.new() as move:
+                move.product_id = self.product_sofa_blue
+                move.quantity = 1.0
+        Form.from_action(self.env, receipt.button_validate()).save().process()
+
+        self.assertRecordValues(po.order_line, [
+            {'product_id': self.product_id_1.id, 'product_qty': 1, 'qty_received': 0},
+            {'product_id': self.product_sofa_blue.id, 'product_qty': 0, 'qty_received': 1},
+        ])
+
+    def test_extra_product_first_move_of_receipt(self):
+        """
+        Add a product which is not in the PO to a receipt where it becomes the first move (the
+        PO moves have a higher sequence): the extra product should still be added to the PO.
+        """
+        po = self.env['purchase.order'].create({
+            'partner_id': self.partner_id.id,
+            'order_line': [Command.create({'product_id': self.service_product.id, 'product_qty': 1.0, 'sequence': 10})],
+        })
+        po.button_confirm()
+        po.order_line = [Command.create({'product_id': self.product_id_1.id, 'product_qty': 1.0, 'sequence': 11})]
+        receipt = po.picking_ids
+        with Form(receipt) as receipt_form:
+            with receipt_form.move_ids.new() as move:
+                move.product_id = self.product_sofa_blue
+                move.quantity = 1.0
+        receipt.button_validate()
+
+        self.assertEqual(receipt.state, 'done')
+        self.assertEqual(receipt.move_ids[0].product_id, self.product_sofa_blue)
+        self.assertRecordValues(po.order_line, [
+            {'product_id': self.service_product.id, 'product_qty': 1, 'qty_received': 0},
+            {'product_id': self.product_id_1.id, 'product_qty': 1, 'qty_received': 1},
+            {'product_id': self.product_sofa_blue.id, 'product_qty': 0, 'qty_received': 1},
+        ])
+
     def test_01_check_double_validation(self):
 
         # make double validation two step
@@ -912,6 +964,44 @@ class TestCreatePicking(ProductVariantsCommon):
         po.button_confirm()
         self.assertEqual(po.picking_ids.move_ids.description_picking, ('No variant: extra\n' if product_matrix_installed else '') + '[123] ABC\nReceive with care')
 
+    def test_receipt_return_type_change_qty_received(self):
+        """
+        Purchase, receive and return 1 unit of a product. Change the return operation type to be a delivery
+        in one step. Check that the qty_received is udpated accordingly.
+        """
+        warehouse = self.env['stock.warehouse'].search([('company_id', '=', self.env.company.id)], limit=1)
+        warehouse.delivery_steps = 'pick_ship'
+        warehouse.in_type_id.return_picking_type_id = warehouse.pick_type_id
+
+        po = self.env['purchase.order'].create({
+            'partner_id': self.partner_id.id,
+            'order_line': [Command.create({
+                'product_id': self.product_id_1.id,
+                'product_qty': 1.0,
+                'product_uom_id': self.product_id_1.uom_id.id,
+                'price_unit': 100.0,
+            })],
+        })
+        po.button_confirm()
+        receipt = po.picking_ids
+        receipt.move_ids.quantity = 1.0
+        receipt.button_validate()
+        self.assertEqual(po.order_line.qty_received, 1.0)
+
+        return_wizard = self.env['stock.return.picking'].with_context(
+            active_ids=receipt.ids,
+            active_id=receipt.id,
+            active_model='stock.picking',
+        ).create({})
+        return_wizard.product_return_moves.quantity = 1.0
+        res = return_wizard.action_create_returns()
+        return_pick = self.env['stock.picking'].browse(res['res_id'])
+        return_pick.picking_type_id = warehouse.out_type_id
+        return_pick.move_ids.quantity = 1.0
+        return_pick.button_validate()
+
+        self.assertEqual(po.order_line.qty_received, 0.0)
+
     def test_average_cost_updated_after_po_with_discount(self):
         """
         Check the product price update from receiving discounted goods.
@@ -962,3 +1052,11 @@ class TestCreatePicking(ProductVariantsCommon):
         move = po.picking_ids.move_ids
 
         self.assertEqual(move.description_picking, "[P01] Product 1", f'The vendor reference "{move.description_picking}" is not the expected one.')
+
+    def test_receipt_empty_list_help_purchase_orders_button(self):
+        """ The "Purchase Orders" button of the empty receipts list must only be
+        shown to users having access to the Purchase app. """
+        stock_user = mail_new_test_user(self.env, login='stock_user_no_purchase', groups='stock.group_stock_user')
+        Picking = self.env['stock.picking'].with_context(restricted_picking_type_code='incoming')
+        self.assertNotIn('purchase.purchase_form_action', Picking.with_user(stock_user).get_empty_list_help(''))
+        self.assertIn('purchase.purchase_form_action', Picking.with_user(self.user_purchase_user).get_empty_list_help(''))

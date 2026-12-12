@@ -44,10 +44,12 @@ class AccountEdiXmlPint_My(models.AbstractModel):
         if not supplier.sst_registration_number:
             grouping_key['tax_category_code'] = 'O'
         elif tax_data['tax'].amount != 0:
-            grouping_key['tax_category_code'] = 'T'
+            grouping_key['tax_category_code'] = 'SE' if tax_data['tax'].tax_scope == 'service' else 'SA'
         else:
             grouping_key['tax_category_code'] = 'E'
 
+        # [aligned-ibrp-047] Malaysian tax categories belong to the VAT scheme.
+        grouping_key['scheme_id'] = 'VAT'
         return grouping_key
 
     def _ubl_add_tax_totals_nodes(self, vals):
@@ -127,3 +129,17 @@ class AccountEdiXmlPint_My(models.AbstractModel):
         constraints.pop('cen_en16931_tax_line', '')
 
         return constraints
+
+    # -------------------------------------------------------------------------
+    # IMPORT
+    # -------------------------------------------------------------------------
+    def _import_ubl_invoice_add_customer_values(self, collected_values):
+        # EXTENDS account.edi.xml.ubl_bis3; Prioritize PartyLegalEntity when inferring the supplier tax identifier.
+        super()._import_ubl_invoice_add_customer_values(collected_values)
+        odoo_document_type = collected_values['odoo_document_type']
+        party_tag = "AccountingCustomerParty" if odoo_document_type == 'sale' else "AccountingSupplierParty"
+        tree = collected_values['tree']
+        party_legal_entity_node = tree.find(f"./{{*}}{party_tag}/{{*}}Party/{{*}}PartyLegalEntity")
+        if party_legal_entity_node is None:
+            return
+        collected_values['customer_values']['vat'] = party_legal_entity_node.findtext("./{*}CompanyID")

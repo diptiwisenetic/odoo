@@ -1,4 +1,5 @@
 import re
+from base64 import b64encode
 from functools import wraps
 from io import BytesIO
 from unittest.mock import MagicMock, call, patch
@@ -93,13 +94,21 @@ def mock_requests_request(method, url, *args, **kwargs):
                 "InvoiceNumber": "",
             }
 
+    elif method == 'GET' and re.fullmatch(r'/(einvoice|earchive)/(sale|invoices)/[\w-]+/pdf', url):
+        # Outbound PDF retrieval: e-invoice sales use "sale", e-archive uses "invoices".
+        with file_open('l10n_tr_nilvera_einvoice/tests/test_files/fetching/invoice.pdf', 'rb') as pdf:
+            response = b64encode(pdf.read()).decode()
+
     elif method == 'GET' and '/einvoice/Purchase' in url:
         if '/xml' in url:
             with file_open('l10n_tr_nilvera_einvoice/tests/test_files/fetching/invoice.xml', 'rb') as xml:
                 response = xml.read()
         elif '/pdf' in url:
             with file_open('l10n_tr_nilvera_einvoice/tests/test_files/fetching/invoice.pdf', 'rb') as pdf:
-                response = pdf.read()
+                # Nilvera's /pdf endpoint returns the PDF base64-encoded inside a JSON
+                # string body. NilveraClient.request() calls response.json() by default,
+                # so the caller receives a base64 str, not raw bytes.
+                response = b64encode(pdf.read()).decode()
         else:
             data = {
                     'TotalPages': 1,
@@ -144,6 +153,19 @@ class TestTRNilveraMockedRequests(TestUBLTRCommon):
             'type': 'purchase',
             'company_id': cls.company.id,
         })
+
+    def test_amount_in_words_rounds_subunit(self):
+        note = self.env['account.edi.xml.ubl.tr']._l10n_tr_get_amount_integer_partn_text_note(
+            3989.33, self.env.ref('base.TRY'),
+        )
+        self.assertEqual(note, 'YALNIZ : ÜÇBINDOKUZYÜZSEKSENDOKUZ TRY OTUZÜÇ KURUŞ')
+
+    def test_amount_in_words_ignores_sign(self):
+        note_model = self.env["account.edi.xml.ubl.tr"]
+        try_currency = self.env.ref("base.TRY")
+        note = note_model._l10n_tr_get_amount_integer_partn_text_note(-158.40, try_currency)
+        self.assertEqual(note, note_model._l10n_tr_get_amount_integer_partn_text_note(158.40, try_currency))
+        self.assertNotIn("EKSI", note)
 
     @patch_nilvera_request
     def test_which_service_to_call(self):
@@ -228,6 +250,20 @@ class TestTRNilveraMockedRequests(TestUBLTRCommon):
         self.assertEqual(invoice.l10n_tr_nilvera_send_status, 'succeed')
 
     @patch_nilvera_request
+    def test_get_pdf_earchive(self, mocked_request):
+        # E-archive PDF retrieval must use the "invoices" resource, not the e-invoice "sale" one.
+        _, invoice = self._generate_invoice_xml(self.earchive_partner, include_invoice=True)
+        invoice.l10n_tr_nilvera_send_status = 'succeed'
+
+        invoice.l10n_tr_nilvera_get_pdf()
+
+        mocked_request.assert_any_call(
+            'GET',
+            f'/earchive/invoices/{invoice.l10n_tr_nilvera_uuid}/pdf',
+        )
+        self.assertTrue(invoice.message_main_attachment_id.raw.startswith(b'%PDF-'))
+
+    @patch_nilvera_request
     def test_fetch_invalid_status(self):
         _, invoice = self._generate_invoice_xml(self.einvoice_partner, include_invoice=True)
         invoice.l10n_tr_nilvera_uuid = UUID_INVALID_STATUS
@@ -239,9 +275,25 @@ class TestTRNilveraMockedRequests(TestUBLTRCommon):
             "The invoice status couldn't be retrieved from Nilvera.",
         )
 
+    def test_cancel_succeeded_invoice(self):
+        _, invoice = self._generate_invoice_xml(self.einvoice_partner, include_invoice=True)
+        invoice.l10n_tr_nilvera_send_status = "succeed"
+
+        self.assertFalse(invoice.show_reset_to_draft_button)
+        invoice.with_context(l10n_tr_nilvera_force_cancel=True).button_cancel()
+        self.assertEqual(invoice.state, "cancel")
+        self.assertFalse(invoice.show_reset_to_draft_button)
+
+    def test_sent_invoice_cannot_be_reset_to_draft(self):
+        _, invoice = self._generate_invoice_xml(self.einvoice_partner, include_invoice=True)
+        invoice.l10n_tr_nilvera_send_status = "succeed"
+        with self.assertRaisesRegex(UserError, "reset to draft an entry that has been sent"):
+            invoice.button_draft()
+
     @freeze_time('2026-02-02T12:00:00')
     @patch_nilvera_request
     def test_fetching_einvoices(self, mocked_request):
+        # EndDate is adjusted to match Europe/Istanbul timezone(UTC+3)
         with patch.object(self.env.cr, 'commit', autospec=True):
             self.env['account.move']._l10n_tr_nilvera_get_documents()
             self.env['account.move']._l10n_tr_nilvera_get_documents()
@@ -253,7 +305,7 @@ class TestTRNilveraMockedRequests(TestUBLTRCommon):
                     params={
                         'StatusCode': ['succeed'],
                         'StartDate': '2026-01-02',
-                        'EndDate': '2026-02-02T12:00:00',
+                        'EndDate': '2026-02-02T15:00:00',
                         'DateFilterType': 'CreatedDate',
                         'SortColumn': 'CreationDateTime',
                         'SortType': 'ASC',
@@ -268,7 +320,7 @@ class TestTRNilveraMockedRequests(TestUBLTRCommon):
                     params={
                         'StatusCode': ['succeed'],
                         'StartDate': '2026-02-02',
-                        'EndDate': '2026-02-02T12:00:00',
+                        'EndDate': '2026-02-02T15:00:00',
                         'DateFilterType': 'CreatedDate',
                         'SortColumn': 'CreationDateTime',
                         'SortType': 'ASC',
@@ -283,3 +335,30 @@ class TestTRNilveraMockedRequests(TestUBLTRCommon):
                 [invoice.attachment_ids.mimetype, invoice.ubl_cii_xml_id.mimetype],
                 ['application/pdf', 'application/xml']
             )
+            self.assertTrue(
+                invoice.attachment_ids.raw.startswith(b'%PDF-'),
+                "PDF attachment must contain decoded PDF bytes, not base64 text",
+            )
+
+    def test_missing_mersis_and_trade_registry_blocks_send(self):
+        Category = self.env['res.partner.category']
+        mersis_code = Category.create({'name': '0-123456780100019', 'parent_id': self.env.ref('l10n_tr_nilvera_einvoice.res_partner_category_mersisno').id})
+        trade_registry_code = Category.create({'name': '12345', 'parent_id': self.env.ref('l10n_tr_nilvera_einvoice.res_partner_category_ticaretsicilno').id})
+        other_code = Category.create({'name': '123', 'parent_id': Category.create({'name': 'Other'}).id})
+        invoice = self.init_invoice('out_invoice', partner=self.einvoice_partner, amounts=[100], post=True)
+
+        for status, tags, expected_codes_level, expected_verify_level in [
+            ('einvoice', Category, 'danger', None),
+            ('einvoice', other_code, 'danger', None),
+            ('einvoice', mersis_code, None, None),
+            ('einvoice', trade_registry_code, None, None),
+            ('earchive', Category, None, None),
+            ('earchive', other_code, None, None),
+            ('not_checked', Category, None, 'danger'),
+        ]:
+            with self.subTest(status=status, tags=tags.mapped('display_name')):
+                self.company_data['company'].partner_id.l10n_tr_nilvera_customer_status = status
+                self.company_data['company'].partner_id.category_id = tags
+                alerts = self.env['account.move.send.wizard'].with_context(active_model='account.move', active_ids=invoice.ids).create({}).alerts
+                self.assertEqual((alerts.get('tr_companies_missing_required_codes') or {}).get('level'), expected_codes_level)
+                self.assertEqual((alerts.get('tr_companies_not_verified') or {}).get('level'), expected_verify_level)

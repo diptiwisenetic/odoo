@@ -10,7 +10,9 @@ from urllib.parse import unquote
 from odoo.exceptions import UserError, ValidationError, AccessError
 
 from odoo import api, fields, models, _, service
+from odoo.fields import Domain
 from odoo.tools import file_open, split_every
+from odoo.service.common import exp_version
 
 
 class PosConfig(models.Model):
@@ -110,7 +112,7 @@ class PosConfig(models.Model):
             'default_fiscal_position_id', 'use_pricelist', 'module_pos_restaurant', 'is_header_or_footer',
             'rounding_method', 'cash_rounding', 'only_round_cash_method', 'has_active_session',
             'available_preset_ids', 'default_preset_id', 'epson_printer_ip', 'use_presets', 'iface_tax_included',
-            'status', 'self_ordering_image_background_ids', 'other_devices',
+            'status', 'self_ordering_image_background_ids', 'other_devices', 'write_date',
         ]
 
     def _update_access_token(self):
@@ -187,11 +189,32 @@ class PosConfig(models.Model):
         res = super().write(vals)
         self._ensure_public_attachments()
         self._prepare_self_order_custom_btn()
+        if vals.keys() & self._get_kiosk_reload_fields():
+            for config in self.filtered(lambda c: c.self_ordering_mode == 'kiosk' and c.has_active_session):
+                config._notify('CONFIG_UPDATED', {'write_date': config.write_date})
         return res
 
+    def _get_paid_orders_config_domain(self):
+        kiosk_domain = Domain('config_id.self_ordering_mode', '=', 'kiosk') & Domain('config_id.company_id', '=', self.company_id.id)
+        return super()._get_paid_orders_config_domain() | kiosk_domain
+
+    @api.model
+    def _get_kiosk_reload_fields(self):
+        return {
+            'self_ordering_mode', 'self_ordering_service_mode', 'self_ordering_pay_after',
+            'self_ordering_default_language_id', 'self_ordering_available_language_ids',
+            'self_ordering_image_home_ids', 'self_ordering_image_background_ids',
+            'self_ordering_image_brand', 'self_ordering_image_brand_name',
+            'limit_categories', 'iface_available_categ_ids', 'payment_method_ids',
+            'use_presets', 'available_preset_ids', 'default_preset_id',
+            'use_pricelist', 'pricelist_id', 'available_pricelist_ids', 'iface_tax_included',
+        }
+
     def _ensure_public_attachments(self):
-        self.self_ordering_image_background_ids.write({"public": True})
-        self.self_ordering_image_home_ids.write({"public": True})
+        attachments = self.self_ordering_image_background_ids | self.self_ordering_image_home_ids
+        attachments = attachments.filtered(lambda a: not a.public)
+        if attachments:
+            attachments.sudo().write({"public": True})
 
     @api.depends("module_pos_restaurant")
     def _compute_self_order(self):
@@ -302,8 +325,8 @@ class PosConfig(models.Model):
 
     def _load_self_data_models(self):
         return ['pos.session', 'pos.preset', 'resource.calendar.attendance', 'pos.order', 'pos.order.line', 'pos.payment', 'pos.payment.method', 'res.partner',
-            'res.currency', 'pos.printer', 'pos.category', 'product.template', 'product.product', 'product.combo', 'product.combo.item', 'res.company', 'account.tax',
-            'account.tax.group', 'res.country', 'product.category', 'product.pricelist', 'product.pricelist.item', 'account.fiscal.position',
+            'pos.printer', 'pos.category', 'product.template', 'product.product', 'product.combo', 'product.combo.item', 'res.company', 'account.tax',
+            'account.tax.group', 'res.country', 'product.category', 'product.pricelist', 'product.pricelist.item', 'res.currency', 'account.fiscal.position',
             'res.lang', 'product.attribute', 'product.attribute.custom.value', 'product.template.attribute.line', 'product.template.attribute.value', 'product.tag',
             'decimal.precision', 'uom.uom', 'pos_self_order.custom_link', 'restaurant.floor', 'restaurant.table', 'account.cash.rounding',
             'res.country', 'res.country.state', 'mail.template']
@@ -314,10 +337,11 @@ class PosConfig(models.Model):
 
     @api.model
     def _load_pos_self_data_read(self, records, config):
-        read_records = super()._load_pos_data_read(records, config)
+        read_records = super()._load_pos_self_data_read(records, config)
         if not read_records:
             return read_records
         record = read_records[0]
+        record['_server_version'] = exp_version()
         record['_self_ordering_image_home_ids'] = config.self_ordering_image_home_ids.ids
         record['_self_ordering_image_background_ids'] = config.self_ordering_image_background_ids.ids
         record['_pos_special_products_ids'] = config._get_special_products().ids
@@ -326,6 +350,7 @@ class PosConfig(models.Model):
             'primaryTextColor': self.env.company.email_primary_color,
         }
         record['_self_order_pos'] = True
+        record['_base_url'] = config.get_base_url()
         return read_records
 
     def load_self_data(self):
@@ -413,7 +438,7 @@ class PosConfig(models.Model):
         return self.self_ordering_url
 
     def _supported_kiosk_payment_terminal(self):
-        return ['adyen', 'razorpay', 'stripe', 'pine_labs']
+        return ['adyen', 'razorpay', 'stripe', 'pine_labs', 'viva_com']
 
     def has_valid_self_payment_method(self):
         """ Checks if the POS config has a valid payment method (terminal or online). """

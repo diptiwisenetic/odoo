@@ -37,7 +37,7 @@ class AdyenTest(AdyenCommon, PaymentHttpCommon):
             'odoo.addons.payment.utils.generate_access_token', new=self._generate_test_access_token
         ):
             self.assertTrue(payment_utils.check_access_token(
-                processing_values['access_token'], self.reference, converted_amount, self.currency.id, self.partner.id
+                processing_values['access_token'], tx.id, converted_amount, self.currency.id, self.partner.id
             ))
 
     @mute_logger('odoo.addons.payment_adyen.models.payment_transaction')
@@ -376,7 +376,7 @@ class AdyenTest(AdyenCommon, PaymentHttpCommon):
 
     def test_webhook_notification_cancels_transaction(self):
         tx = self._create_transaction(
-            'direct', state='pending', provider_reference=self.original_reference, amount=9.99
+            'direct', state='authorized', provider_reference=self.original_reference, amount=9.99
         )
         payload = dict(self.webhook_notification_batch_data, notificationItems=[{
             'NotificationRequestItem': dict(

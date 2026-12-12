@@ -85,11 +85,12 @@ class ReportPosOrder(models.Model):
                 l.product_id AS product_id,
                 pt.categ_id AS product_categ_id,
                 p.product_tmpl_id,
-                ps.config_id,
+                -- future preset orders lose their session on closing, but keep their config
+                COALESCE(ps.config_id, s.config_id) AS config_id,
                 s.pricelist_id,
                 s.session_id,
                 s.account_move IS NOT NULL AS invoiced,
-                (SIGN(l.qty) * SIGN(l.price_unit) * ABS(l.price_subtotal)) - COALESCE(l.total_cost,0) / COALESCE(NULLIF(s.currency_rate, 0), 1.0) AS margin,
+                ((SIGN(l.qty) * SIGN(l.price_unit) * ABS(l.price_subtotal)) - COALESCE(l.total_cost,0)) / COALESCE(NULLIF(s.currency_rate, 0), 1.0) AS margin,
                 pm.payment_method_id AS payment_method_id,
                 fpc.id AS pos_categ_id
 

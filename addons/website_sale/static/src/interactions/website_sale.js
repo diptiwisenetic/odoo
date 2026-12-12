@@ -198,6 +198,23 @@ export class WebsiteSale extends Interaction {
         }[this._getProductImageLayout()];
     }
 
+    /**
+     * Returns product images and sorts them by their visual position in grid
+     * layout so that navigation matches the rendered order.
+     *
+     * @param {HTMLElement} salePage
+     * @returns {HTMLImageElement[]}
+     */
+    _getVisuallyOrderedProductImages(salePage) {
+        const images = [...salePage.querySelectorAll(".product_detail_img")];
+        if (this._getProductImageLayout() === "grid") {
+            return images.sort((a, b) => {
+                return a.offsetTop - b.offsetTop;
+            });
+        }
+        return images;
+    }
+
     _isEditorEnabled() {
         return document.body.classList.contains("editor_enable");
     }
@@ -212,7 +229,7 @@ export class WebsiteSale extends Interaction {
         // Zoom on click
         if (salePage.dataset.ecomZoomClick) {
             // In this case we want all the images not just the ones that are "zoomables"
-            const images = this.el.querySelectorAll('.product_detail_img');
+            const images = this._getVisuallyOrderedProductImages(salePage);
             for (const [idx, image] of images.entries()) {
                 const handler = () => {
                     this.services.dialog.add(ProductImageViewer, {
@@ -248,11 +265,13 @@ export class WebsiteSale extends Interaction {
         // be able to be edited depending on if this is done loading before
         // or after the editor is ready.
         if (images && !this._isEditorEnabled() && newImages ) {
+            this.services["public.interactions"].stopInteractions(images);
             images.insertAdjacentHTML('beforebegin', markup(newImages));
             images.remove();
 
             // Re-query the latest images.
             images = productContainer.querySelector(this._getProductImageContainerSelector());
+            this.services["public.interactions"].startInteractions(images);
             // Update the sharable image (only work for Pinterest).
             const shareImageSrc = images.querySelector('img').src;
             document.querySelector('meta[property="og:image"]')
@@ -368,21 +387,13 @@ export class WebsiteSale extends Interaction {
         const filters = form.querySelectorAll('input:checked, select');
         const attributeValues = new Map();
         const tags = new Set();
-        for (const filter of filters) {
-            if (filter.value) {
-                if (filter.name === 'attribute_value') {
-                    // Group attribute value ids by attribute id.
-                    const [attributeId, attributeValueId] = filter.value.split('-');
-                    const valueIds = attributeValues.get(attributeId) ?? new Set();
-                    valueIds.add(attributeValueId);
-                    attributeValues.set(attributeId, valueIds);
-                } else if (filter.name === 'tags') {
-                    tags.add(filter.value);
-                }
-            }
-        }
         const url = new URL(form.action);
         const searchParams = url.searchParams;
+        for (const filter of filters) {
+            if (filter.value) {
+                this._applyFilter(filter, searchParams, attributeValues, tags);
+            }
+        }
         // Aggregate all attribute values belonging to the same attribute into a single
         // `attribute_values` search param.
         for (const entry of attributeValues.entries()) {
@@ -393,6 +404,33 @@ export class WebsiteSale extends Interaction {
             searchParams.set('tags', [...tags].join(','));
         }
         redirect(`${url.pathname}?${searchParams.toString()}`);
+    }
+
+    /**
+     * Apply the value of a single checked filter to the shop search.
+     *
+     * Override this method to support additional filters.
+     *
+     * @param {HTMLInputElement|HTMLSelectElement} filter - The filter input, with a value.
+     * @param {URLSearchParams} searchParams - The search params of the redirection URL.
+     * @param {Map<string, Set<string>>} attributeValues - The selected attribute value ids, grouped by attribute id.
+     * @param {Set<string>} tags - The selected tag ids.
+     * @return {void}
+     */
+     _applyFilter(filter, searchParams, attributeValues, tags) {
+        switch (filter.name) {
+            case 'attribute_value': {
+                // Group attribute value ids by attribute id.
+                const [attributeId, attributeValueId] = filter.value.split('-');
+                const valueIds = attributeValues.get(attributeId) ?? new Set();
+                valueIds.add(attributeValueId);
+                attributeValues.set(attributeId, valueIds);
+                break;
+            }
+            case 'tags':
+                tags.add(filter.value);
+                break;
+        }
     }
 
     /**

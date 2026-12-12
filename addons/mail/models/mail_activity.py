@@ -174,6 +174,7 @@ class MailActivity(models.Model):
             return 'planned'
 
     @api.depends('res_model', 'res_id', 'user_id')
+    @api.depends_context("uid")
     def _compute_can_write(self):
         valid_records = self._filtered_access('write')
         for record in self:
@@ -663,6 +664,7 @@ class MailActivity(models.Model):
             Store.One("create_uid", Store.One("partner_id", "name")),
             "date_deadline",
             "date_done",
+            "display_name",
             "icon",
             "note",
             "res_id",
